@@ -356,7 +356,9 @@ func (s *State) applyDiscard(seat int, tile core.Tile) ([]Event, error) {
 		s.Phase = PhaseResponding
 		return s.setLastEvent(ev), nil
 	}
-	// Nobody can claim: move on to the next seat.
+	// Nobody can claim: the discard is no longer pending, clear the claim
+	// marker and move on to the next seat.
+	s.LastDiscard = nil
 	drawEvents := s.drawFor((seat + 1) % 4)
 	return s.setLastEvent(append(ev, drawEvents...)), nil
 }

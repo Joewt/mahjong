@@ -1,0 +1,16 @@
+# dependencies / build output
+web/node_modules/
+web/test-results/
+web/playwright-report/
+web/blob-report/
+/web/.vite/
+bin/
+data/
+*.db
+*.db-shm
+*.db-wal
+*.log
+.DS_Store
+.env
+# local test artifacts
+coverage/

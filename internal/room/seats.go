@@ -205,16 +205,17 @@ func (s *state) join(conn Connection, msg protocol.ClientMessage) *ProtoError {
 	seatIdx := s.seatByToken(tokenHash)
 	tokenOut := tokenIn
 	if seatIdx < 0 {
-		// A brand-new human seat.
-		clean, nerr := normalizeName(msg.Name)
-		if nerr != nil {
-			return nerr
-		}
+		// A brand-new human seat. Lock the door before asking for a nickname:
+		// an invite link opened after the start only shows "already started".
 		if s.phase != protocol.PhaseLobby {
 			if s.phase == protocol.PhaseSettled {
 				return protoErr(protocol.ErrRoomLocked, "本局已结算，等待房主再来一局")
 			}
 			return protoErr(protocol.ErrRoomLocked, "房间已开局，仅原座位可重连")
+		}
+		clean, nerr := normalizeName(msg.Name)
+		if nerr != nil {
+			return nerr
 		}
 		target := -1
 		for i := 0; i < 4; i++ {

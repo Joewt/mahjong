@@ -1,0 +1,16 @@
+.git
+.gitignore
+bin
+data
+*.db
+*.db-shm
+*.db-wal
+.env
+web/node_modules
+web/test-results
+web/playwright-report
+web/blob-report
+web/.e2e-data
+web/.vite
+internal/server/dist
+README.md

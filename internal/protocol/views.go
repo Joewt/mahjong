@@ -36,6 +36,10 @@ type SeatView struct {
 	Takeover  bool   `json:"takeover"` // offline human currently played by a bot
 	BotLevel  string `json:"botLevel,omitempty"`
 	IsHost    bool   `json:"isHost"`
+	// TakeoverAt is the Unix-millisecond time at which an offline human seat
+	// will be taken over by a bot (disconnect time + takeover timeout). It is
+	// present only for offline humans that are not yet in takeover.
+	TakeoverAt int64 `json:"takeoverAt,omitempty"`
 }
 
 // PlayerView is the public in-round view of one seat. It never contains

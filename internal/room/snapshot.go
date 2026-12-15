@@ -61,6 +61,11 @@ func (s *state) snapshot(seat int) protocol.Snapshot {
 			sv.Name = st.name
 			sv.Connected = st.connected
 			sv.Takeover = st.takeover && active
+			if active && !st.connected && !st.takeover && !st.disconnectedAt.IsZero() {
+				// Countdown until the 120s takeover; clients render the
+				// remaining time against server-synchronised clocks.
+				sv.TakeoverAt = st.disconnectedAt.Add(s.cfg().TakeoverAfter).UnixMilli()
+			}
 		case occupantBot:
 			sv.Kind = protocol.SeatBot
 			sv.Name = st.name

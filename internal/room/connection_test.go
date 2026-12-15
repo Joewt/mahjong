@@ -4,7 +4,10 @@ import (
 	"testing"
 	"time"
 
+	"mahjong/internal/core"
+	"mahjong/internal/game"
 	"mahjong/internal/protocol"
+	"mahjong/internal/testutil"
 )
 
 // TestHostTransferOnDisconnectAndNextOnlineHuman covers:
@@ -220,4 +223,99 @@ func TestRoomWithoutEverConnectingIsCleanedUp(t *testing.T) {
 		_, ok := m.Lookup(code)
 		return !ok
 	})
+}
+
+func TestTakeoverBotActsForOfflinePlayerAndReconnectReclaims(t *testing.T) {
+	m, _ := newEnv(t, func(c *Config) {
+		c.BotDelayMin = 1 * time.Millisecond
+		c.BotDelayMax = 2 * time.Millisecond
+		c.TurnTimeout = 5 * time.Second
+		c.ResponseTimeout = 5 * time.Second
+		c.TakeoverAfter = 35 * time.Millisecond
+		c.ResultDelay = 2 * time.Second
+		c.DealDelay = 0
+		c.CleanupAfter = 5 * time.Second
+	})
+	_, host, _, r := setupLobby(t, m)
+	guest, wg, guestTok := joinGuest(t, r, "小周", "")
+	if wg.Seat != 1 {
+		t.Fatalf("guest seat = %d", wg.Seat)
+	}
+	sendMsg(r, host, protocol.ClientMessage{Type: protocol.ClientStart, RequestID: "start"})
+	host.waitSnapshot("playing", func(s protocol.Snapshot) bool { return s.Phase == protocol.PhasePlaying })
+	guest.waitSnapshot("guest playing", func(s protocol.Snapshot) bool { return s.Phase == protocol.PhasePlaying })
+
+	// Rig a round with the guest (seat 1) as dealer on turn, holding a
+	// non-winning 14-tile hand with no kong. Nothing can progress until the
+	// guest acts; TurnTimeout is 5s, so only a takeover bot can act quickly.
+	hands := [4][]core.Tile{
+		testutil.Tiles(t, "345m 678m 456s 789s 3p"),
+		testutil.Tiles(t, "123m 456m 789s 11m 9p 8p"),
+		testutil.Tiles(t, "234m 567m 345s 678s 2p"),
+		testutil.Tiles(t, "234m 678m 456s 789s 4p"),
+	}
+	wall := testutil.RigWall(t, hands, testutil.Tile("5p"), nil, nil)
+	g, _, err := game.NewRound(wall, 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := host.snapshot().Version
+	replaceGame(t, r, g)
+	host.waitSnapshot("seat 1 turn", func(s protocol.Snapshot) bool {
+		return s.Version > prev && s.TurnSeat == 1 && s.TurnPhase == string(game.PhaseActing)
+	})
+	guest.waitSnapshot("guest can discard", func(s protocol.Snapshot) bool {
+		return s.Version > prev && s.TurnSeat == 1 && len(s.Self.Options) > 0
+	})
+
+	// Guest drops offline. Host sees offline + takeover countdown deadline.
+	t0 := time.Now()
+	r.Disconnect(guest.conn.ID())
+	guest.conn.Close()
+	offline := host.waitSnapshot("seat 1 offline with takeover countdown", func(s protocol.Snapshot) bool {
+		return s.Seats[1].Kind == protocol.SeatHuman && !s.Seats[1].Connected && !s.Seats[1].Takeover && s.Seats[1].TakeoverAt > 0
+	})
+	if offline.Snapshot.Seats[1].TakeoverAt <= time.Now().UnixMilli() {
+		t.Fatalf("takeoverAt %d should be in the future", offline.Snapshot.Seats[1].TakeoverAt)
+	}
+
+	// After ~35ms the seat is taken over and the bot immediately plays the
+	// pending turn (far sooner than the 5s turn timeout).
+	acted := host.waitSnapshot("takeover bot acted for seat 1", func(s protocol.Snapshot) bool {
+		if s.Seats[1].Connected || !s.Seats[1].Takeover {
+			return false
+		}
+		if s.TurnPhase == string(game.PhaseResponding) && s.LastDiscard != nil && s.LastDiscard.Seat == 1 {
+			return true
+		}
+		return s.TurnPhase == string(game.PhaseActing) && s.TurnSeat != 1
+	})
+	if elapsed := time.Since(t0); elapsed > 2*time.Second {
+		t.Fatalf("takeover bot took %v to act; likely waited for the 5s turn timeout", elapsed)
+	}
+	if acted.Snapshot.Seats[1].TakeoverAt != 0 {
+		t.Errorf("takeover seat should not expose a takeover countdown anymore: %+v", acted.Snapshot.Seats[1])
+	}
+
+	// Guest returns with the same token: seat is reclaimed, takeover cleared,
+	// and their hand is still theirs.
+	guest2 := newTestClient(t)
+	if perr := r.Join(guest2.conn, protocol.ClientMessage{Type: protocol.ClientJoin, Token: guestTok}); perr != nil {
+		t.Fatalf("guest reclaim: %v", perr)
+	}
+	w2 := guest2.waitWelcome("guest reclaim")
+	if w2.Seat != 1 {
+		t.Fatalf("reclaim seat = %d, want 1", w2.Seat)
+	}
+	guest2.waitSnapshot("guest reclaimed", func(s protocol.Snapshot) bool {
+		return s.Seats[1].Connected && !s.Seats[1].Takeover
+	})
+	host.waitSnapshot("host sees seat reclaimed", func(s protocol.Snapshot) bool {
+		sv := s.Seats[1]
+		return sv.Kind == protocol.SeatHuman && sv.Connected && !sv.Takeover && sv.TakeoverAt == 0
+	})
+	if got := len(guest2.snapshot().Self.Hand); got < 10 {
+		t.Fatalf("reclaimed guest hand unexpectedly small: %d", got)
+	}
+	_ = acted
 }

@@ -1,0 +1,54 @@
+/* Design tokens: deep jade felt, warm ivory tiles, cinnabar seal red and gold. */
+:root {
+  color-scheme: dark;
+
+  --bg-0: #041712;
+  --bg-1: #07261f;
+  --bg-2: #0b3a2e;
+  --bg-3: #0f4a3a;
+  --felt-1: #0c4436;
+  --felt-2: #073126;
+
+  --ink: #f7f1e1;
+  --ink-strong: #fffaf0;
+  --muted: #aec8bc;
+  --faint: #7e9f93;
+
+  --gold: #e8c17a;
+  --gold-strong: #f5d89b;
+  --gold-deep: #b27f3a;
+  --red: #d4513a;
+  --red-strong: #e6634b;
+  --red-deep: #9c2d1f;
+  --teal: #2f9f86;
+  --teal-deep: #1a6e5c;
+  --success: #66cf9c;
+  --warning: #f3b55e;
+  --danger: #ee7460;
+  --info: #7fb4e8;
+
+  --ivory: #fbf6e8;
+  --ivory-2: #f1e6cf;
+  --ivory-3: #e7d8b9;
+  --paper-ink: #1c2b25;
+  --paper-muted: #5d6d63;
+  --paper-line: #d9ccb0;
+
+  --glass: rgba(6, 35, 28, 0.7);
+  --glass-strong: rgba(5, 29, 24, 0.86);
+  --glass-soft: rgba(255, 255, 255, 0.045);
+  --border: rgba(232, 207, 154, 0.16);
+  --border-strong: rgba(232, 207, 154, 0.34);
+  --shadow-1: 0 10px 30px rgba(0, 0, 0, 0.28);
+  --shadow-2: 0 24px 70px rgba(0, 0, 0, 0.45);
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 26px;
+
+  --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC',
+    system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-serif: 'Songti SC', 'STSong', 'Noto Serif SC', 'Noto Serif CJK SC', 'SimSun', Georgia, serif;
+  --font-mono: 'SFMono-Regular', 'JetBrains Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+}

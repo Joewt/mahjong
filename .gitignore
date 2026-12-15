@@ -14,3 +14,4 @@ data/
 .env
 # local test artifacts
 coverage/
+web/.e2e-data/

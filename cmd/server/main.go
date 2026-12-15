@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -50,6 +51,14 @@ func loadConfig() (room.Config, string, string) {
 	cfg.ResultDelay = durationEnv("RESULT_DELAY", cfg.ResultDelay)
 	cfg.DealDelay = durationEnv("DEAL_DELAY", cfg.DealDelay)
 	cfg.PhraseCooldown = durationEnv("PHRASE_COOLDOWN", cfg.PhraseCooldown)
+	// Optional deterministic seed for reproducible local debugging/E2E runs.
+	if raw := strings.TrimSpace(os.Getenv("MAHJONG_SEED")); raw != "" {
+		if v, err := strconv.ParseInt(raw, 10, 64); err == nil {
+			cfg.Seed = v
+		} else {
+			log.Printf("warning: invalid MAHJONG_SEED=%q ignored", raw)
+		}
+	}
 
 	addr := envOr("ADDR", ":8080")
 	dataDir := envOr("DATA_DIR", "./data")

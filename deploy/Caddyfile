@@ -1,0 +1,10 @@
+# Caddy automatically obtains and renews a trusted HTTPS certificate for
+# DOMAIN (set it in .env, e.g. DOMAIN=mahjong.example.com). Point the domain's
+# DNS A/AAAA record at this server and open ports 80 and 443 first.
+#
+# Caddy's reverse_proxy forwards WebSocket upgrades (/ws) transparently.
+# For a local HTTP trial run use: DOMAIN=http://localhost
+{$DOMAIN:localhost} {
+	encode zstd gzip
+	reverse_proxy app:8080
+}

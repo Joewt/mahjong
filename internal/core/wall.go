@@ -81,3 +81,19 @@ func (w *Wall) DrawBack() (Tile, bool) {
 	w.tail--
 	return w.tiles[w.tail], true
 }
+
+// RemainingCounts returns the histogram of tiles still inside the wall. It is
+// used for invariant checks in simulations and never reveals the order of
+// hidden tiles to clients.
+func (w *Wall) RemainingCounts() [NumTileKinds]int {
+	var c [NumTileKinds]int
+	if w == nil {
+		return c
+	}
+	for i := w.head; i < w.tail && i < len(w.tiles); i++ {
+		if w.tiles[i].Valid() {
+			c[w.tiles[i]]++
+		}
+	}
+	return c
+}

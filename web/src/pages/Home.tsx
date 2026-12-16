@@ -1,8 +1,11 @@
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Brand } from '../components/Brand';
+import { SoundButton } from '../components/SoundButton';
+import { TurnstileWidget } from '../components/TurnstileWidget';
 import { TileFace } from '../components/tiles';
-import { createRoom } from '../lib/api';
+import { createRoom, fetchPublicConfig } from '../lib/api';
+import type { PublicConfigResponse } from '../lib/protocol';
 import { formatDateTime } from '../lib/format';
 import { getLastName, getRecentRooms, getToken, removeRecentRoom, setLastName, setToken, type RecentRoom } from '../lib/identity';
 import { useRoomStore } from '../stores/roomStore';
@@ -24,28 +27,85 @@ export default function Home() {
   const [busy, setBusy] = useState<'create' | 'join' | null>(null);
   const [error, setError] = useState('');
   const [recent, setRecent] = useState<RecentRoom[]>(() => getRecentRooms());
+  const [publicCfg, setPublicCfg] = useState<PublicConfigResponse | null>(null);
+  const [turnstileActive, setTurnstileActive] = useState(false);
+  const [pendingCreate, setPendingCreate] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const creatingRef = useRef(false);
   const closeRoomStore = useRoomStore((s) => s.closeRoom);
 
-  const submitCreate = async (e: FormEvent) => {
+  useEffect(() => {
+    let alive = true;
+    fetchPublicConfig()
+      .then((cfg) => {
+        if (alive) setPublicCfg(cfg);
+      })
+      .catch(() => {
+        // Non-fatal: keep home page usable even if config request fails
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const executeCreate = useCallback(
+    async (token: string) => {
+      if (creatingRef.current) return;
+      const nameErr = validateName(name);
+      if (nameErr) {
+        setError(nameErr);
+        setPendingCreate(false);
+        return;
+      }
+      const siteKey =
+        publicCfg?.turnstileEnabled !== false ? (publicCfg?.turnstileSiteKey?.trim() ?? '') : '';
+      creatingRef.current = true;
+      setPendingCreate(false);
+      setError('');
+      setBusy('create');
+      try {
+        const res = await createRoom(name.trim(), getToken(), token || undefined);
+        setToken(res.token);
+        setLastName(name.trim());
+        closeRoomStore();
+        navigate(`/r/${res.code}`, { state: { name: name.trim(), created: true } });
+      } catch (err) {
+        setError(err instanceof Error ? err.message : '创建房间失败，请稍后重试');
+        if (siteKey) {
+          setTurnstileToken('');
+          setTurnstileReset((n) => n + 1);
+        }
+      } finally {
+        creatingRef.current = false;
+        setBusy(null);
+      }
+    },
+    [closeRoomStore, name, navigate, publicCfg],
+  );
+
+  useEffect(() => {
+    if (pendingCreate && turnstileToken && !creatingRef.current) {
+      void executeCreate(turnstileToken);
+    }
+  }, [executeCreate, pendingCreate, turnstileToken]);
+
+  const submitCreate = (e: FormEvent) => {
     e.preventDefault();
     const nameErr = validateName(name);
     if (nameErr) {
       setError(nameErr);
       return;
     }
-    setError('');
-    setBusy('create');
-    try {
-      const res = await createRoom(name.trim(), getToken());
-      setToken(res.token);
-      setLastName(name.trim());
-      closeRoomStore();
-      navigate(`/r/${res.code}`, { state: { name: name.trim(), created: true } });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '创建房间失败，请稍后重试');
-    } finally {
-      setBusy(null);
+    const siteKey =
+      publicCfg?.turnstileEnabled !== false ? (publicCfg?.turnstileSiteKey?.trim() ?? '') : '';
+    if (siteKey && !turnstileToken) {
+      setError('');
+      setTurnstileActive(true);
+      setPendingCreate(true);
+      return;
     }
+    void executeCreate(turnstileToken);
   };
 
   const submitJoin = (e: FormEvent) => {
@@ -75,16 +135,34 @@ export default function Home() {
       <header className="home__nav">
         <Brand />
         <nav className="home__nav-links">
+          <SoundButton />
           <Link to="/history" className="nav-link">
             历史战绩
           </Link>
         </nav>
       </header>
 
+      {(publicCfg?.maintenanceMode || (publicCfg?.announcementEnabled && publicCfg.announcement)) && (
+        <div className="home__banners">
+          {publicCfg.maintenanceMode && (
+            <div className="home__banner home__banner--warn" role="status">
+              <strong>维护提示：</strong>
+              <span>{publicCfg.maintenanceMessage || '系统维护中，暂不可创建新房间'}</span>
+            </div>
+          )}
+          {publicCfg.announcementEnabled && publicCfg.announcement && (
+            <div className="home__banner" role="note">
+              <strong>系统公告：</strong>
+              <span>{publicCfg.announcement}</span>
+            </div>
+          )}
+        </div>
+      )}
+
       <main className="home__main">
         <section className="hero">
           <div className="hero__eyebrow">
-            <span className="dot dot--gold" /> 河南麻将 · 四人好友局
+            <span className="dot dot--gold" /> 小艳麻将 · 四人好友局
           </div>
           <h1 className="hero__title">
             三缺一？
@@ -136,7 +214,7 @@ export default function Home() {
           <div className="entry-card__top">
             <span className="entry-card__seal">开局</span>
             <div>
-              <h2>来一局河南麻将</h2>
+              <h2>来一局小艳麻将</h2>
               <p>昵称只在牌桌和战绩里展示</p>
             </div>
           </div>
@@ -162,18 +240,48 @@ export default function Home() {
           )}
 
           <form onSubmit={submitCreate} className="entry-block">
-            <button type="submit" className="btn btn--gold btn--xl btn--block" disabled={busy !== null} data-testid="create-room">
+            {turnstileActive &&
+              publicCfg?.turnstileEnabled !== false &&
+              publicCfg?.turnstileSiteKey &&
+              !publicCfg.maintenanceMode && (
+              <TurnstileWidget
+                sitekey={publicCfg.turnstileSiteKey}
+                action="create_room"
+                resetNonce={turnstileReset}
+                onToken={setTurnstileToken}
+                onLoadError={() => {
+                  setPendingCreate(false);
+                  setError('人机验证组件加载失败，请稍后重试');
+                }}
+              />
+            )}
+            <button
+              type="submit"
+              className="btn btn--gold btn--xl btn--block"
+              disabled={busy !== null || pendingCreate || Boolean(publicCfg?.maintenanceMode)}
+              data-testid="create-room"
+            >
               {busy === 'create' ? (
                 <>
                   <span className="spinner spinner--sm" aria-hidden="true" /> 正在摆桌…
                 </>
+              ) : pendingCreate ? (
+                <>
+                  <span className="spinner spinner--sm" aria-hidden="true" /> 正在安全验证…
+                </>
+              ) : publicCfg?.maintenanceMode ? (
+                <>维护中暂不可开房</>
               ) : (
                 <>
                   <span aria-hidden="true">🀄</span> 创建房间
                 </>
               )}
             </button>
-            <p className="entry-block__hint">创建后你将成为房主，可邀请好友、调整机器人并开始牌局。</p>
+            <p className="entry-block__hint">
+              {publicCfg?.maintenanceMode
+                ? publicCfg.maintenanceMessage || '系统维护中，进行中的房间可继续完成'
+                : '创建后你将成为房主，可邀请好友、调整机器人并开始牌局。'}
+            </p>
           </form>
 
           <div className="entry-divider">
@@ -257,7 +365,7 @@ export default function Home() {
       </section>
 
       <footer className="home__footer">
-        <span>河南麻将 · 邀请好友 + 机器人</span>
+        <span>小艳麻将 · 邀请好友 + 机器人</span>
         <span>136 张牌 · 自摸胡 · 平胡 1 番起 · 即时杠分</span>
       </footer>
     </div>

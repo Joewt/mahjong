@@ -40,6 +40,7 @@ const (
 	ServerState   = "state"
 	ServerError   = "error"
 	ServerPhrase  = "phrase"
+	ServerNotice  = "notice"
 	ServerClosed  = "closed"
 )
 
@@ -127,6 +128,13 @@ type ClosedMessage struct {
 	Type    string `json:"type"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+}
+
+// NoticeMessage delivers an admin broadcast notice to active room clients.
+type NoticeMessage struct {
+	Type string `json:"type"`
+	Text string `json:"text"`
+	At   int64  `json:"at"`
 }
 
 // NowMillis returns the current Unix time in milliseconds.

@@ -35,14 +35,28 @@ export class ReconnectingWS {
 
   start(): void {
     if (this.stopped) return;
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('online', this.handleOnline);
+    }
     this.open(this.attempts === 0 && !this.hasConnected ? 'connecting' : 'reconnecting');
   }
 
   private hasConnected = false;
 
+  private readonly handleOnline = (): void => {
+    if (this.stopped || this.timer === null) return;
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.attempts = 0;
+    this.open('reconnecting');
+  };
+
   /** Hard stop: no automatic reconnect. */
   close(): void {
     this.stopped = true;
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      window.removeEventListener('online', this.handleOnline);
+    }
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -143,10 +157,11 @@ export class ReconnectingWS {
   }
 }
 
-export function defaultWSURL(): string {
-  if (typeof window === 'undefined') return 'ws://localhost/ws';
+export function defaultWSURL(roomCode?: string): string {
+  const query = roomCode ? `?room=${encodeURIComponent(roomCode.trim().toUpperCase())}` : '';
+  if (typeof window === 'undefined') return `ws://localhost/ws${query}`;
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-  return `${proto}//${window.location.host}/ws`;
+  return `${proto}//${window.location.host}/ws${query}`;
 }
 
 export function makeRequestId(): string {

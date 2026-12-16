@@ -1,0 +1,25 @@
+{
+  "name": "mahjong-cloudflare",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "build:web": "pnpm --dir web build",
+    "build": "cf build",
+    "dev": "cf dev",
+    "deploy": "cf build && cf deploy",
+    "typecheck": "tsc -p worker/tsconfig.json --noEmit",
+    "test:worker": "vitest run --config worker/vitest.config.ts",
+    "test:web": "pnpm --dir web test",
+    "test": "pnpm test:worker && pnpm test:web"
+  },
+  "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.3",
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "@vitejs/plugin-react": "^6.3.1",
+    "cf": "latest",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.3",
+    "vitest": "^4.1.0"
+  }
+}

@@ -274,6 +274,10 @@ func (s *state) hostEndMatch(seat int, requestID string) {
 		s.sendError(seat, requestID, protocol.ErrBadRequest, "当前没有进行中的牌局")
 		return
 	}
+	s.finalizeMatchSettlementLocked(s.seats[seat].name)
+}
+
+func (s *state) finalizeMatchSettlementLocked(endedBy string) {
 	now := s.now().UTC()
 	var carry [4]int
 	if s.phase == protocol.PhasePlaying && s.game != nil {
@@ -299,7 +303,6 @@ func (s *state) hostEndMatch(seat int, requestID string) {
 			rounds = append(rounds, s.match.rounds...)
 		}
 	}
-	endedBy := s.seats[seat].name
 	if s.r.store != nil && matchID > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		err := s.r.store.EndMatch(ctx, matchID, now, endedBy, s.totals)
@@ -470,6 +473,18 @@ func (s *state) isBotControlled(seat int) bool {
 	return st.kind == occupantHuman && st.takeover
 }
 
+func (s *state) allPendingBotControlled(pending []int) bool {
+	if len(pending) == 0 {
+		return false
+	}
+	for _, seat := range pending {
+		if !s.isBotControlled(seat) {
+			return false
+		}
+	}
+	return true
+}
+
 func (s *state) agentFor(seat int) *bot.Agent {
 	st := &s.seats[seat]
 	if st.kind == occupantBot {
@@ -514,7 +529,12 @@ func (s *state) setupDecisionLocked() {
 		lead = s.cfg().DealDelay
 	}
 	s.pendingDealDelay = false
+	botCap := s.cfg().BotTurnTimeout
+	allBots := s.allPendingBotControlled(pending)
 	total := lead + base
+	if allBots && total > botCap {
+		total = botCap
+	}
 	s.deadlineAt = s.now().Add(total).UnixMilli()
 	s.decisionTimeout = total.Milliseconds()
 
@@ -528,6 +548,9 @@ func (s *state) setupDecisionLocked() {
 		}
 		seat := seat
 		delay := lead + s.randomBotDelay()
+		if delay >= total {
+			continue
+		}
 		time.AfterFunc(delay, func() {
 			r.do(func() { s.onBotThink(seat, seq) })
 		})
@@ -657,10 +680,16 @@ func (s *state) onDecisionTimeout(seq uint64) {
 		return
 	}
 	seat := s.game.Turn
-	if s.autoAgents[seat] == nil {
-		s.autoAgents[seat] = s.newBotAgent(bot.LevelNormal)
+	var ag *bot.Agent
+	if s.isBotControlled(seat) {
+		ag = s.agentFor(seat)
+	} else {
+		if s.autoAgents[seat] == nil {
+			s.autoAgents[seat] = s.newBotAgent(bot.LevelNormal)
+		}
+		ag = s.autoAgents[seat]
 	}
-	s.executeAutomatic(seat, s.autoAgents[seat])
+	s.executeAutomatic(seat, ag)
 }
 
 func (s *state) handleRoundEndLocked() {

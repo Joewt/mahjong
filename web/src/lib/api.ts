@@ -3,6 +3,7 @@ import type {
   CreateRoomResponse,
   HistoryResponse,
   PhraseView,
+  PublicConfigResponse,
   RoomPreview,
 } from './protocol';
 
@@ -47,10 +48,18 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function createRoom(name: string, token?: string | null): Promise<CreateRoomResponse> {
+export async function createRoom(
+  name: string,
+  token?: string | null,
+  turnstileToken?: string | null,
+): Promise<CreateRoomResponse> {
   return request<CreateRoomResponse>('/api/rooms', {
     method: 'POST',
-    body: JSON.stringify({ name, ...(token ? { token } : {}) }),
+    body: JSON.stringify({
+      name,
+      ...(token ? { token } : {}),
+      ...(turnstileToken ? { turnstileToken } : {}),
+    }),
   });
 }
 
@@ -67,4 +76,8 @@ export async function fetchHistory(code: string, token?: string | null): Promise
 export async function fetchPhrases(): Promise<PhraseView[]> {
   const res = await request<{ phrases: PhraseView[] }>('/api/phrases');
   return res.phrases;
+}
+
+export async function fetchPublicConfig(): Promise<PublicConfigResponse> {
+  return request<PublicConfigResponse>('/api/public-config');
 }

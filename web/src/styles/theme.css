@@ -1,31 +1,34 @@
-/* Design tokens: deep jade felt, warm ivory tiles, cinnabar seal red and gold. */
+/* Design tokens: warm walnut wood, fresh emerald felt, ivory tiles, cinnabar seal red and brass gold. */
 :root {
   color-scheme: dark;
 
-  --bg-0: #041712;
-  --bg-1: #07261f;
-  --bg-2: #0b3a2e;
-  --bg-3: #0f4a3a;
-  --felt-1: #0c4436;
-  --felt-2: #073126;
+  --bg-0: #1f1610;
+  --bg-1: #2b1e16;
+  --bg-2: #38281d;
+  --bg-3: #4a3526;
+  --wood-1: #533725;
+  --wood-2: #312015;
+  --felt-1: #1e6e58;
+  --felt-2: #145342;
+  --felt-3: #0e3e32;
 
-  --ink: #f7f1e1;
+  --ink: #fbf3e4;
   --ink-strong: #fffaf0;
-  --muted: #aec8bc;
-  --faint: #7e9f93;
+  --muted: #d5c2a8;
+  --faint: #a89379;
 
-  --gold: #e8c17a;
-  --gold-strong: #f5d89b;
-  --gold-deep: #b27f3a;
-  --red: #d4513a;
-  --red-strong: #e6634b;
-  --red-deep: #9c2d1f;
-  --teal: #2f9f86;
-  --teal-deep: #1a6e5c;
-  --success: #66cf9c;
-  --warning: #f3b55e;
-  --danger: #ee7460;
-  --info: #7fb4e8;
+  --gold: #ebb968;
+  --gold-strong: #f8d896;
+  --gold-deep: #b87e32;
+  --red: #d4533c;
+  --red-strong: #e8664e;
+  --red-deep: #9c2e1f;
+  --teal: #2da884;
+  --teal-deep: #1d7a60;
+  --success: #6ee0a8;
+  --warning: #f5be63;
+  --danger: #f27c68;
+  --info: #89bce8;
 
   --ivory: #fbf6e8;
   --ivory-2: #f1e6cf;
@@ -34,11 +37,11 @@
   --paper-muted: #5d6d63;
   --paper-line: #d9ccb0;
 
-  --glass: rgba(6, 35, 28, 0.7);
-  --glass-strong: rgba(5, 29, 24, 0.86);
-  --glass-soft: rgba(255, 255, 255, 0.045);
-  --border: rgba(232, 207, 154, 0.16);
-  --border-strong: rgba(232, 207, 154, 0.34);
+  --glass: rgba(43, 30, 22, 0.74);
+  --glass-strong: rgba(34, 23, 17, 0.90);
+  --glass-soft: rgba(255, 240, 214, 0.055);
+  --border: rgba(235, 198, 134, 0.22);
+  --border-strong: rgba(241, 207, 144, 0.42);
   --shadow-1: 0 10px 30px rgba(0, 0, 0, 0.28);
   --shadow-2: 0 24px 70px rgba(0, 0, 0, 0.45);
 

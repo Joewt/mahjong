@@ -373,6 +373,7 @@ func frozenGameConfig() func(*Config) {
 		c.BotDelayMin = 5 * time.Second
 		c.BotDelayMax = 5 * time.Second
 		c.TurnTimeout = 5 * time.Second
+		c.BotTurnTimeout = 5 * time.Second
 		c.ResponseTimeout = 5 * time.Second
 		c.ResultDelay = 5 * time.Second
 		c.DealDelay = 0

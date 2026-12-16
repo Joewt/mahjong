@@ -14,10 +14,17 @@ export interface MeldGroupProps {
   /** True for the local player's own melds (concealed kong faces visible). */
   showConcealed?: boolean;
   compact?: boolean;
+  /** Highlights visible meld tiles matching this kind (selected/hovered tile in hand). */
+  highlightTile?: number | null;
 }
 
 /** Renders exposed melds (peng / direct kong / concealed kong / added kong). */
-export function MeldGroup({ melds, showConcealed = false, compact = false }: MeldGroupProps) {
+export function MeldGroup({
+  melds,
+  showConcealed = false,
+  compact = false,
+  highlightTile = null,
+}: MeldGroupProps) {
   if (!melds || melds.length === 0) return null;
   return (
     <div className={`melds${compact ? ' melds--compact' : ''}`} data-testid="melds">
@@ -27,8 +34,9 @@ export function MeldGroup({ melds, showConcealed = false, compact = false }: Mel
         const tiles = [];
         for (let i = 0; i < count; i++) {
           const concealed = meld.kind === 'an_gang' && !showConcealed && i < 3;
+          const isSame = !concealed && highlightTile !== null && meld.tile === highlightTile;
           tiles.push(
-            <span key={i} className="meld__tile">
+            <span key={i} className={`meld__tile${isSame ? ' is-same' : ''}`}>
               {concealed ? <TileBack label="暗杠牌背" /> : <TileFace tile={meld.tile} />}
             </span>,
           );

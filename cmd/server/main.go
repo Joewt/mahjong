@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"mahjong/internal/admin"
 	"mahjong/internal/room"
 	"mahjong/internal/server"
 	"mahjong/internal/store"
@@ -43,6 +44,7 @@ func durationEnv(key string, def time.Duration) time.Duration {
 func loadConfig() (room.Config, string, string) {
 	cfg := room.DefaultConfig()
 	cfg.TurnTimeout = durationEnv("TURN_TIMEOUT", cfg.TurnTimeout)
+	cfg.BotTurnTimeout = durationEnv("BOT_TURN_TIMEOUT", cfg.BotTurnTimeout)
 	cfg.ResponseTimeout = durationEnv("RESPONSE_TIMEOUT", cfg.ResponseTimeout)
 	cfg.TakeoverAfter = durationEnv("TAKEOVER_TIMEOUT", cfg.TakeoverAfter)
 	cfg.CleanupAfter = durationEnv("CLEANUP_TIMEOUT", cfg.CleanupAfter)
@@ -77,13 +79,46 @@ func main() {
 	defer func() { _ = st.Close() }()
 
 	manager := room.NewManager(cfg, st)
+	adminStore, err := admin.NewStore(st.DB())
+	if err != nil {
+		log.Fatalf("init admin store: %v", err)
+	}
+	adminStore.MarkAllActiveRoomsClosedOnBoot()
+	manager.SetObserver(adminStore)
+
+	adminHandler := admin.NewHandler(admin.Config{
+		Username:           envOr("ADMIN_USERNAME", "admin"),
+		PasswordHash:       strings.TrimSpace(os.Getenv("ADMIN_PASSWORD_HASH")),
+		SessionSecret:      strings.TrimSpace(os.Getenv("ADMIN_SESSION_SECRET")),
+		CFAccessTeamDomain: strings.TrimSpace(os.Getenv("CF_ACCESS_TEAM_DOMAIN")),
+		CFAccessAUD:        strings.TrimSpace(os.Getenv("CF_ACCESS_AUD")),
+		Defaults:           cfg.DefaultsJSON(),
+	}, adminStore, manager, st)
+
+	var turnstileHosts []string
+	for _, h := range strings.Split(envOr("TURNSTILE_HOSTNAMES", ""), ",") {
+		if h = strings.TrimSpace(h); h != "" {
+			turnstileHosts = append(turnstileHosts, h)
+		}
+	}
+
 	allowedOrigins := []string{}
 	for _, o := range strings.Split(envOr("ALLOWED_ORIGINS", ""), ",") {
 		if o = strings.TrimSpace(o); o != "" {
 			allowedOrigins = append(allowedOrigins, o)
 		}
 	}
-	srv := server.New(manager, st, server.Config{AllowedOrigins: allowedOrigins})
+	srv := server.New(manager, st, server.Config{
+		AllowedOrigins: allowedOrigins,
+		AdminStore:     adminStore,
+		AdminHandler:   adminHandler,
+		Turnstile: server.TurnstileConfig{
+			SiteKey:   strings.TrimSpace(os.Getenv("TURNSTILE_SITE_KEY")),
+			Secret:    strings.TrimSpace(os.Getenv("TURNSTILE_SECRET")),
+			Hostnames: turnstileHosts,
+		},
+		CreateRoomLimiter: server.NewIPRateLimiter(12, 5*time.Minute),
+	})
 
 	httpServer := &http.Server{
 		Addr:              addr,
@@ -94,7 +129,7 @@ func main() {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Printf("河南麻将 server listening on %s (db=%s)", addr, dbPath)
+		log.Printf("小艳麻将 server listening on %s (db=%s)", addr, dbPath)
 		errCh <- httpServer.ListenAndServe()
 	}()
 

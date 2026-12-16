@@ -174,12 +174,28 @@ export interface ClosedMessage {
   message: string;
 }
 
+export interface NoticeMessage {
+  type: 'notice';
+  text: string;
+  at: number;
+}
+
 export type ServerMessage =
   | WelcomeMessage
   | StateMessage
   | ErrorMessage
   | PhraseMessage
-  | ClosedMessage;
+  | ClosedMessage
+  | NoticeMessage;
+
+export interface PublicConfigResponse {
+  announcement: string;
+  announcementEnabled: boolean;
+  turnstileEnabled?: boolean;
+  maintenanceMode: boolean;
+  maintenanceMessage: string;
+  turnstileSiteKey?: string;
+}
 
 export interface PhraseView {
   id: string;

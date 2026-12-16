@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { RoundList, type RoundSeat } from '../components/RoundList';
+import { SoundButton } from '../components/SoundButton';
 import { formatDateTime, formatSigned, scoreTone } from '../lib/format';
 import { botLevelLabel } from '../lib/phrases';
 import { useRoomStore } from '../stores/roomStore';
@@ -62,6 +63,7 @@ export default function Settlement() {
             <span className="conn-chip__dot" aria-hidden="true" />
             {online ? '已连接' : connection === 'reconnecting' ? '重连中…' : '连接中…'}
           </span>
+          <SoundButton />
           <Link to={`/history?room=${snapshot.code}`} className="btn btn--ghost btn--sm">
             历史战绩
           </Link>

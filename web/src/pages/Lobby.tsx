@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Brand } from '../components/Brand';
+import { SoundButton } from '../components/SoundButton';
 import { QuickPhrase } from '../components/table/QuickPhrase';
 import { BOT_LEVELS, botLevelLabel } from '../lib/phrases';
 import type { BotLevel } from '../lib/protocol';
@@ -118,6 +119,7 @@ export default function Lobby() {
             <span className="conn-chip__dot" aria-hidden="true" />
             {online ? '已连接' : connection === 'reconnecting' ? '重连中…' : '连接中…'}
           </span>
+          <SoundButton />
           <button type="button" className="btn btn--ghost btn--sm" onClick={() => setPhraseOpen(true)} data-testid="open-phrases">
             💬 快捷语
           </button>

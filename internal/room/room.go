@@ -40,6 +40,9 @@ type Manager struct {
 	cfg   Config
 	store store.Store
 
+	observerMu sync.RWMutex
+	observer   RoomObserver
+
 	mu     sync.Mutex
 	rooms  map[string]*Room
 	closed bool
@@ -53,6 +56,25 @@ func NewManager(cfg Config, st store.Store) *Manager {
 		store: st,
 		rooms: make(map[string]*Room),
 	}
+}
+
+// DefaultConfig returns the manager's baseline room timing configuration.
+func (m *Manager) DefaultConfig() Config {
+	return m.cfg
+}
+
+// SetObserver installs a lifecycle observer notified when rooms change or close.
+func (m *Manager) SetObserver(obs RoomObserver) {
+	m.observerMu.Lock()
+	m.observer = obs
+	m.observerMu.Unlock()
+}
+
+func (m *Manager) getObserver() RoomObserver {
+	m.observerMu.RLock()
+	obs := m.observer
+	m.observerMu.RUnlock()
+	return obs
 }
 
 // CodeAlphabet excludes the easily confused characters 0, O, 1 and I.
@@ -97,36 +119,61 @@ func validCode(code string) bool {
 	return true
 }
 
-// CreateRoom allocates a fresh room with a host seat reserved for name/token.
-// It returns the room code, the identity token to persist client-side, and
-// the host seat (always 0). The host's WebSocket then joins with the token.
+// CreateRoom allocates a fresh room with default timings and host seat 0 reserved.
 func (m *Manager) CreateRoom(name, token string) (code, tokenOut string, seat int, err error) {
+	return m.CreateRoomWithConfig(name, token, nil)
+}
+
+// CreateRoomWithConfig allocates a fresh room with optional per-room timing overrides.
+func (m *Manager) CreateRoomWithConfig(name, token string, cfgOverride *Config) (code, tokenOut string, seat int, err error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	if m.closed {
+		m.mu.Unlock()
 		return "", "", 0, protoErr(protocol.ErrInternal, "服务器正在关闭")
 	}
+	roomCfg := m.cfg
+	if cfgOverride != nil {
+		roomCfg = cfgOverride.norm()
+	}
+	var created *Room
+	var codeOut, tokOut string
+	var hostSeat int
+	var createErr error
 	for attempt := 0; attempt < 100; attempt++ {
-		code, gerr := generateRoomCode()
+		c, gerr := generateRoomCode()
 		if gerr != nil {
+			m.mu.Unlock()
 			return "", "", 0, protoErr(protocol.ErrInternal, "无法生成房间码")
 		}
-		if _, exists := m.rooms[code]; exists {
+		if _, exists := m.rooms[c]; exists {
 			continue
 		}
-		r := newRoom(m, code)
-		tok, hostSeat, herr := r.createHost(name, token)
+		r := newRoomWithConfig(m, c, roomCfg)
+		tok, hs, herr := r.createHost(name, token)
 		if herr != nil {
 			r.terminate("创建失败")
 			if pe, ok := herr.(*ProtoError); ok {
+				m.mu.Unlock()
 				return "", "", 0, pe
 			}
+			m.mu.Unlock()
 			return "", "", 0, herr
 		}
-		m.rooms[code] = r
-		return code, tok, hostSeat, nil
+		m.rooms[c] = r
+		created = r
+		codeOut, tokOut, hostSeat, createErr = c, tok, hs, nil
+		break
 	}
-	return "", "", 0, protoErr(protocol.ErrInternal, "暂时无法分配房间码")
+	m.mu.Unlock()
+	if created == nil {
+		return "", "", 0, protoErr(protocol.ErrInternal, "暂时无法分配房间码")
+	}
+	if sum, ok := created.AdminSummary(); ok {
+		if obs := m.getObserver(); obs != nil {
+			obs.OnRoomUpdated(sum)
+		}
+	}
+	return codeOut, tokOut, hostSeat, createErr
 }
 
 // Lookup returns the room for a code (case-insensitive), if it still exists.
@@ -148,12 +195,19 @@ func (m *Manager) RoomCount() int {
 // removeRoom detaches r from the registry and stops its actor. It is safe to
 // call multiple times.
 func (m *Manager) removeRoom(r *Room, reason string) {
+	removed := false
 	m.mu.Lock()
 	if cur, ok := m.rooms[r.code]; ok && cur == r {
 		delete(m.rooms, r.code)
+		removed = true
 	}
 	m.mu.Unlock()
 	r.terminate(reason)
+	if removed {
+		if obs := m.getObserver(); obs != nil {
+			obs.OnRoomClosed(r.code, reason)
+		}
+	}
 }
 
 // Shutdown stops all room actors. Connections receive a closed message.
@@ -193,16 +247,21 @@ type Room struct {
 var _ = core.NumTiles // keep imports stable during refactors
 
 func newRoom(m *Manager, code string) *Room {
+	return newRoomWithConfig(m, code, m.cfg)
+}
+
+func newRoomWithConfig(m *Manager, code string, cfg Config) *Room {
+	cfg = cfg.norm()
 	var rng *mrand.Rand
-	if m.cfg.Seed != 0 {
-		rng = mrand.New(mrand.NewSource(m.cfg.Seed + int64(len(code))*7919 + int64(code[0])*31))
+	if cfg.Seed != 0 {
+		rng = mrand.New(mrand.NewSource(cfg.Seed + int64(len(code))*7919 + int64(code[0])*31))
 	} else {
 		rng = core.NewCryptoRand()
 	}
 	r := &Room{
 		manager: m,
 		code:    code,
-		cfg:     m.cfg,
+		cfg:     cfg,
 		store:   m.store,
 		rng:     rng,
 		cmds:    make(chan func(), 256),
@@ -348,9 +407,10 @@ type state struct {
 	lastPhrase [4]time.Time
 
 	// Disconnect takeover and cleanup generations.
-	disconnectGen [4]uint64
-	noHumansSince time.Time
-	cleanupGen    uint64
+	disconnectGen  [4]uint64
+	noHumansSince  time.Time
+	cleanupGen     uint64
+	lastSummarySig string
 }
 
 type occupantKind int

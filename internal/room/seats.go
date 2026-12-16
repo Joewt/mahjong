@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"mahjong/internal/bot"
+	"mahjong/internal/game"
 	"mahjong/internal/protocol"
 )
 
@@ -332,22 +333,41 @@ func (s *state) scheduleTakeover(seat int, gen uint64) {
 				return
 			}
 			st.takeover = true
-			s.bump()
-			s.broadcastState()
 			// If a decision is already pending for this seat, let the takeover
 			// bot act on it as well (relevant when takeover delay is shorter
 			// than the decision timeout, e.g. in tests).
-			if s.phase == protocol.PhasePlaying && s.game != nil {
-				for _, p := range s.game.PendingSeats() {
+			if s.phase == protocol.PhasePlaying && s.game != nil && s.game.Phase != game.PhaseEnded {
+				now := s.now()
+				pending := s.game.PendingSeats()
+				botCap := s.cfg().BotTurnTimeout
+				maxDeadline := now.Add(botCap).UnixMilli()
+				if s.allPendingBotControlled(pending) && (s.deadlineAt == 0 || s.deadlineAt > maxDeadline) {
+					s.deadlineAt = maxDeadline
+					capMs := botCap.Milliseconds()
+					if s.decisionTimeout == 0 || s.decisionTimeout > capMs {
+						s.decisionTimeout = capMs
+					}
+					seq := s.decisionSeq
+					time.AfterFunc(botCap, func() {
+						r.do(func() { s.onDecisionTimeout(seq) })
+					})
+				}
+				for _, p := range pending {
 					if p != seat {
 						continue
 					}
 					seq := s.decisionSeq
-					time.AfterFunc(s.randomBotDelay(), func() {
+					delay := s.randomBotDelay()
+					if delay > botCap {
+						delay = botCap
+					}
+					time.AfterFunc(delay, func() {
 						r.do(func() { s.onBotThink(seat, seq) })
 					})
 				}
 			}
+			s.bump()
+			s.broadcastState()
 		})
 	})
 }
@@ -481,6 +501,7 @@ func (s *state) broadcastState() {
 			go st.conn.Close()
 		}
 	}
+	s.notifyObserver()
 }
 
 func (s *state) broadcastRaw(v any) {

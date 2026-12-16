@@ -1,4 +1,6 @@
+import { useEffect, useRef } from 'react';
 import type { ActionKind, Option, SelfView } from '../../lib/protocol';
+import { playTick } from '../../lib/sound';
 import { tileLabel, tileShort } from '../../lib/tiles';
 import { useRemainingMs } from '../../hooks/useCountdown';
 import { clampPercent } from '../../lib/format';
@@ -34,6 +36,20 @@ export function ActionBar({
   const opts = self.options ?? [];
   const remaining = useRemainingMs(self.deadlineAt, clockOffset);
   const hasDecision = opts.length > 0;
+  const seconds = Math.max(0, Math.ceil(remaining / 1000));
+  const urgent = remaining > 0 && remaining <= 5000;
+  const lastTickSecRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (!hasDecision || !canAct || !urgent || seconds < 1 || seconds > 5) {
+      lastTickSecRef.current = null;
+      return;
+    }
+    if (lastTickSecRef.current !== seconds) {
+      lastTickSecRef.current = seconds;
+      playTick();
+    }
+  }, [hasDecision, canAct, urgent, seconds]);
 
   if (!hasDecision) {
     return (
@@ -46,8 +62,6 @@ export function ActionBar({
 
   const disabled = !canAct || remaining <= 0;
   const pct = self.timeoutMs > 0 ? clampPercent((remaining / self.timeoutMs) * 100) : 0;
-  const seconds = Math.max(0, Math.ceil(remaining / 1000));
-  const urgent = remaining > 0 && remaining <= 5000;
   const R = 17;
   const C = 2 * Math.PI * R;
   const dash = C * (1 - pct / 100);

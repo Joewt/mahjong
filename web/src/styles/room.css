@@ -29,8 +29,9 @@
   justify-content: space-between;
   gap: 12px;
   min-height: 58px;
-  padding: 9px 22px;
-  background: rgba(4, 25, 20, 0.82);
+  padding: max(9px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) 9px
+    max(22px, env(safe-area-inset-left));
+  background: rgba(36, 25, 18, 0.86);
   border-bottom: 1px solid var(--border);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);

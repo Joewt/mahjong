@@ -36,6 +36,33 @@
   background: rgba(255, 255, 255, 0.07);
 }
 
+.home__banners {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.home__banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+  background: rgba(232, 193, 122, 0.12);
+  border: 1px solid rgba(232, 193, 122, 0.34);
+  color: var(--gold-strong);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.home__banner--warn {
+  background: rgba(212, 81, 58, 0.16);
+  border-color: rgba(238, 116, 96, 0.42);
+  color: #ffd5cd;
+}
+
 .home__main {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(370px, 0.82fr);
@@ -644,10 +671,10 @@
   display: grid;
   place-items: center;
   border-radius: 18px;
-  background: linear-gradient(150deg, #1c6d5a, #0f4538);
-  border: 1px solid rgba(232, 193, 122, 0.45);
+  background: linear-gradient(150deg, #288b70, #16614d);
+  border: 1px solid rgba(235, 198, 134, 0.45);
   font-size: 34px;
-  box-shadow: 0 10px 24px rgba(10, 50, 40, 0.35);
+  box-shadow: 0 10px 24px rgba(16, 48, 38, 0.35);
 }
 
 .connecting-card__bar {
@@ -675,4 +702,29 @@
   100% {
     transform: translateX(260%);
   }
+}
+
+.turnstile-box {
+  margin-bottom: 10px;
+  min-height: 66px;
+  max-width: 100%;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.turnstile-box__loading {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  padding: 6px 0;
+}
+
+.turnstile-box__fallback {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--danger);
+  text-align: center;
 }

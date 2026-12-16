@@ -100,7 +100,7 @@ func (s *state) snapshot(seat int) protocol.Snapshot {
 		self.Hand = intTiles(g.HandTiles(seat))
 		self.Melds = protocol.TileViews(g.Melds[seat])
 		if s.phase == protocol.PhasePlaying {
-			if g.HasDrawn && g.DrawnTile >= 0 {
+			if seat == g.Turn && g.HasDrawn && g.DrawnTile >= 0 {
 				d := g.DrawnTile
 				self.DrawnTile = &d
 			}

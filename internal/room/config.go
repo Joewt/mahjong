@@ -16,7 +16,8 @@ import (
 // Config holds all tunable timings. Durations may be shortened to milliseconds
 // in tests; production defaults are in DefaultConfig.
 type Config struct {
-	TurnTimeout     time.Duration // 30s to discard / self-draw / kong
+	TurnTimeout     time.Duration // 60s to discard / self-draw / kong
+	BotTurnTimeout  time.Duration // 10s hard cap for bot-controlled turns
 	ResponseTimeout time.Duration // 15s to peng / direct kong / pass
 	TakeoverAfter   time.Duration // 120s offline before a bot takes over
 	CleanupAfter    time.Duration // 30m with no connected human before destruction
@@ -35,7 +36,8 @@ type Config struct {
 // DefaultConfig returns the confirmed production timings.
 func DefaultConfig() Config {
 	return Config{
-		TurnTimeout:     30 * time.Second,
+		TurnTimeout:     60 * time.Second,
+		BotTurnTimeout:  10 * time.Second,
 		ResponseTimeout: 15 * time.Second,
 		TakeoverAfter:   120 * time.Second,
 		CleanupAfter:    30 * time.Minute,
@@ -51,6 +53,7 @@ func DefaultConfig() Config {
 func TestConfig() Config {
 	return Config{
 		TurnTimeout:     40 * time.Millisecond,
+		BotTurnTimeout:  20 * time.Millisecond,
 		ResponseTimeout: 30 * time.Millisecond,
 		TakeoverAfter:   80 * time.Millisecond,
 		CleanupAfter:    150 * time.Millisecond,
@@ -91,6 +94,9 @@ func (c Config) norm() Config {
 	if c.TurnTimeout < 0 {
 		c.TurnTimeout = 0
 	}
+	if c.BotTurnTimeout < 0 {
+		c.BotTurnTimeout = 0
+	}
 	if c.ResponseTimeout < 0 {
 		c.ResponseTimeout = 0
 	}
@@ -98,4 +104,69 @@ func (c Config) norm() Config {
 		c.PhraseCooldown = 0
 	}
 	return c
+}
+
+// TimingOverrides holds optional per-room millisecond timing overrides from Admin settings.
+type TimingOverrides struct {
+	TurnTimeoutMs     *int64 `json:"turnTimeoutMs,omitempty"`
+	BotTurnTimeoutMs  *int64 `json:"botTurnTimeoutMs,omitempty"`
+	ResponseTimeoutMs *int64 `json:"responseTimeoutMs,omitempty"`
+	TakeoverAfterMs   *int64 `json:"takeoverAfterMs,omitempty"`
+	CleanupAfterMs    *int64 `json:"cleanupAfterMs,omitempty"`
+	BotDelayMinMs     *int64 `json:"botDelayMinMs,omitempty"`
+	BotDelayMaxMs     *int64 `json:"botDelayMaxMs,omitempty"`
+	DealDelayMs       *int64 `json:"dealDelayMs,omitempty"`
+	ResultDelayMs     *int64 `json:"resultDelayMs,omitempty"`
+	PhraseCooldownMs  *int64 `json:"phraseCooldownMs,omitempty"`
+}
+
+// ConfigDefaultsJSON mirrors the Worker RoomConfigDefaults shape for /admin/api/*.
+type ConfigDefaultsJSON struct {
+	TurnTimeoutMs     int64 `json:"turnTimeoutMs"`
+	BotTurnTimeoutMs  int64 `json:"botTurnTimeoutMs"`
+	ResponseTimeoutMs int64 `json:"responseTimeoutMs"`
+	TakeoverAfterMs   int64 `json:"takeoverAfterMs"`
+	CleanupAfterMs    int64 `json:"cleanupAfterMs"`
+	BotDelayMinMs     int64 `json:"botDelayMinMs"`
+	BotDelayMaxMs     int64 `json:"botDelayMaxMs"`
+	ResultDelayMs     int64 `json:"resultDelayMs"`
+	DealDelayMs       int64 `json:"dealDelayMs"`
+	PhraseCooldownMs  int64 `json:"phraseCooldownMs"`
+}
+
+// DefaultsJSON returns millisecond defaults formatted for the Admin UI.
+func (c Config) DefaultsJSON() ConfigDefaultsJSON {
+	return ConfigDefaultsJSON{
+		TurnTimeoutMs:     c.TurnTimeout.Milliseconds(),
+		BotTurnTimeoutMs:  c.BotTurnTimeout.Milliseconds(),
+		ResponseTimeoutMs: c.ResponseTimeout.Milliseconds(),
+		TakeoverAfterMs:   c.TakeoverAfter.Milliseconds(),
+		CleanupAfterMs:    c.CleanupAfter.Milliseconds(),
+		BotDelayMinMs:     c.BotDelayMin.Milliseconds(),
+		BotDelayMaxMs:     c.BotDelayMax.Milliseconds(),
+		ResultDelayMs:     c.ResultDelay.Milliseconds(),
+		DealDelayMs:       c.DealDelay.Milliseconds(),
+		PhraseCooldownMs:  c.PhraseCooldown.Milliseconds(),
+	}
+}
+
+// ApplyTimingOverrides returns a copy of base with non-nil Admin timing overrides applied.
+func ApplyTimingOverrides(base Config, ov TimingOverrides) Config {
+	out := base
+	apply := func(dst *time.Duration, v *int64) {
+		if v != nil && *v >= 0 {
+			*dst = time.Duration(*v) * time.Millisecond
+		}
+	}
+	apply(&out.TurnTimeout, ov.TurnTimeoutMs)
+	apply(&out.BotTurnTimeout, ov.BotTurnTimeoutMs)
+	apply(&out.ResponseTimeout, ov.ResponseTimeoutMs)
+	apply(&out.TakeoverAfter, ov.TakeoverAfterMs)
+	apply(&out.CleanupAfter, ov.CleanupAfterMs)
+	apply(&out.BotDelayMin, ov.BotDelayMinMs)
+	apply(&out.BotDelayMax, ov.BotDelayMaxMs)
+	apply(&out.DealDelay, ov.DealDelayMs)
+	apply(&out.ResultDelay, ov.ResultDelayMs)
+	apply(&out.PhraseCooldown, ov.PhraseCooldownMs)
+	return out.norm()
 }

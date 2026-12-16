@@ -12,12 +12,14 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/url"
 	"path"
 	"strings"
 	"time"
 
+	"mahjong/internal/admin"
 	"mahjong/internal/protocol"
 	"mahjong/internal/room"
 	"mahjong/internal/store"
@@ -37,6 +39,14 @@ type Config struct {
 	AllowedOrigins []string
 	// Static, when non-nil, overrides the embedded frontend filesystem (tests).
 	Static fs.FS
+	// AdminStore supplies runtime announcements, maintenance mode, and timing overrides.
+	AdminStore *admin.Store
+	// AdminHandler serves /admin/api/* endpoints when non-nil.
+	AdminHandler http.Handler
+	// Turnstile configures Cloudflare Turnstile verification on room creation.
+	Turnstile TurnstileConfig
+	// CreateRoomLimiter rate-limits POST /api/rooms per client IP when non-nil.
+	CreateRoomLimiter *IPRateLimiter
 }
 
 // Server is the HTTP+WebSocket transport.
@@ -56,6 +66,7 @@ func New(manager *room.Manager, st store.Store, cfg Config) *Server {
 	mux.HandleFunc("GET /api/rooms/{code}", s.handlePreviewRoom)
 	mux.HandleFunc("GET /api/history", s.handleHistory)
 	mux.HandleFunc("GET /api/phrases", s.handlePhrases)
+	mux.HandleFunc("GET /api/public-config", s.handlePublicConfig)
 	mux.HandleFunc("GET /ws", s.handleWS)
 	// Method fallbacks so wrong verbs receive a JSON 405 rather than 404/SPA.
 	notAllowed := func(w http.ResponseWriter, r *http.Request) {
@@ -66,10 +77,15 @@ func New(manager *room.Manager, st store.Store, cfg Config) *Server {
 	mux.HandleFunc("/api/rooms/{code}", notAllowed)
 	mux.HandleFunc("/api/history", notAllowed)
 	mux.HandleFunc("/api/phrases", notAllowed)
+	mux.HandleFunc("/api/public-config", notAllowed)
 	mux.HandleFunc("/ws", notAllowed)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, http.StatusNotFound, "NOT_FOUND", "接口不存在")
 	})
+	if cfg.AdminHandler != nil {
+		mux.Handle("/admin/api/", cfg.AdminHandler)
+		mux.Handle("/admin/api", cfg.AdminHandler)
+	}
 	mux.Handle("/", s.staticHandler())
 	s.handler = securityHeaders(mux)
 	return s
@@ -92,11 +108,15 @@ type apiError struct {
 	Message string `json:"message"`
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
+func writeJSONWithCache(w http.ResponseWriter, status int, v any, cacheControl string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Cache-Control", cacheControl)
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	writeJSONWithCache(w, status, v, "no-store")
 }
 
 func writeAPIError(w http.ResponseWriter, status int, code, message string) {
@@ -124,13 +144,68 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func requestClientIP(r *http.Request) string {
+	if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
+		return cf
+	}
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		if first, _, ok := strings.Cut(xff, ","); ok {
+			if s := strings.TrimSpace(first); s != "" {
+				return s
+			}
+		} else {
+			return xff
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err == nil && host != "" {
+		return host
+	}
+	return r.RemoteAddr
+}
+
 func (s *Server) handleCreateRoom(w http.ResponseWriter, r *http.Request) {
 	var req protocol.CreateRoomRequest
 	if err := decodeBody(w, r, &req); err != nil {
 		writeAPIError(w, http.StatusBadRequest, protocol.ErrBadRequest, "请求格式不正确")
 		return
 	}
-	code, token, seat, err := s.manager.CreateRoom(req.Name, req.Token)
+	clientIP := requestClientIP(r)
+	if s.cfg.CreateRoomLimiter != nil {
+		if allowed, _ := s.cfg.CreateRoomLimiter.Allow(clientIP); !allowed {
+			writeAPIError(w, http.StatusTooManyRequests, "RATE_LIMITED", "创建房间过于频繁，请稍后再试")
+			return
+		}
+	}
+	// Operational settings are read once so the Turnstile switch, maintenance
+	// mode and timing overrides all reflect the same admin update.
+	settings := admin.DefaultSystemSettings()
+	hasSettings := s.cfg.AdminStore != nil
+	if hasSettings {
+		settings = s.cfg.AdminStore.GetSystemSettings()
+	}
+	if settings.TurnstileEnabled {
+		if ok, _ := VerifyTurnstileToken(r.Context(), req.TurnstileToken, clientIP, "create_room", s.cfg.Turnstile); !ok {
+			writeAPIError(w, http.StatusForbidden, "TURNSTILE_FAILED", "人机验证未通过或已过期，请重新验证后再试")
+			return
+		}
+	}
+
+	var cfgOverride *room.Config
+	if hasSettings {
+		if settings.MaintenanceMode {
+			msg := strings.TrimSpace(settings.MaintenanceMessage)
+			if msg == "" {
+				msg = "系统维护中，暂不可创建新房间"
+			}
+			writeAPIError(w, http.StatusServiceUnavailable, "MAINTENANCE", msg)
+			return
+		}
+		ov := room.ApplyTimingOverrides(s.manager.DefaultConfig(), settings.Timing)
+		cfgOverride = &ov
+	}
+
+	code, token, seat, err := s.manager.CreateRoomWithConfig(req.Name, req.Token, cfgOverride)
 	if err != nil {
 		status := http.StatusInternalServerError
 		var pe *room.ProtoError
@@ -191,7 +266,35 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handlePhrases(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"phrases": protocol.Phrases})
+	writeJSONWithCache(w, http.StatusOK, map[string]any{"phrases": protocol.Phrases}, "public, max-age=3600")
+}
+
+func (s *Server) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
+	siteKey := strings.TrimSpace(s.cfg.Turnstile.SiteKey)
+	payload := map[string]any{
+		"announcement":        "",
+		"announcementEnabled": false,
+		"turnstileEnabled":    true,
+		"maintenanceMode":     false,
+		"maintenanceMessage":  "",
+		"turnstileSiteKey":    siteKey,
+	}
+	if s.cfg.AdminStore != nil {
+		settings := s.cfg.AdminStore.GetSystemSettings()
+		payload["announcement"] = settings.Announcement
+		payload["announcementEnabled"] = settings.AnnouncementEnabled
+		payload["turnstileEnabled"] = settings.TurnstileEnabled
+		payload["maintenanceMode"] = settings.MaintenanceMode
+		payload["maintenanceMessage"] = settings.MaintenanceMessage
+		// Hide the site key while verification is switched off so older cached
+		// frontends also stop rendering the Turnstile widget immediately.
+		if !settings.TurnstileEnabled {
+			payload["turnstileSiteKey"] = ""
+		}
+		writeJSONWithCache(w, http.StatusOK, payload, "public, max-age=15, stale-while-revalidate=60")
+		return
+	}
+	writeJSONWithCache(w, http.StatusOK, payload, "public, max-age=60")
 }
 
 // ---- static frontend ----

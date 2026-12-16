@@ -1,4 +1,11 @@
 import { create } from 'zustand';
+import {
+  type AudioMode,
+  cycleAudioMode as nextAudioMode,
+  getAudioMode,
+  playSelect,
+  unlockAudio,
+} from '../lib/sound';
 
 export type SortMode = 'asc' | 'desc';
 
@@ -22,6 +29,7 @@ export interface GameStore {
   toast: Toast | null;
   phraseBubble: PhraseBubble | null;
   lobbyConfirmEnd: boolean;
+  audioMode: AudioMode;
 
   selectTile: (tile: number | null) => void;
   toggleSort: () => void;
@@ -31,18 +39,20 @@ export interface GameStore {
   showPhraseBubble: (bubble: PhraseBubble) => void;
   clearPhraseBubble: (key?: string) => void;
   setLobbyConfirmEnd: (open: boolean) => void;
+  cycleAudioMode: () => AudioMode;
   resetForNewRound: () => void;
 }
 
 let toastSeq = 0;
 
-export const useGameStore = create<GameStore>((set) => ({
+export const useGameStore = create<GameStore>((set, get) => ({
   selectedTile: null,
   sortMode: 'asc',
   dismissedRound: null,
   toast: null,
   phraseBubble: null,
   lobbyConfirmEnd: false,
+  audioMode: getAudioMode(),
 
   selectTile: (tile) => set({ selectedTile: tile }),
   toggleSort: () => set((s) => ({ sortMode: s.sortMode === 'asc' ? 'desc' : 'asc', selectedTile: null })),
@@ -56,6 +66,15 @@ export const useGameStore = create<GameStore>((set) => ({
   clearPhraseBubble: (key) =>
     set((s) => (!key || s.phraseBubble?.key === key ? { phraseBubble: null } : s)),
   setLobbyConfirmEnd: (open) => set({ lobbyConfirmEnd: open }),
+  cycleAudioMode: () => {
+    unlockAudio();
+    const next = nextAudioMode(get().audioMode);
+    set({ audioMode: next });
+    if (next !== 'mute') {
+      playSelect();
+    }
+    return next;
+  },
   resetForNewRound: () => set({ selectedTile: null }),
 }));
 

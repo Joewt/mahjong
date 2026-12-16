@@ -5,12 +5,14 @@ import type {
   BotLevel,
   ClosedMessage,
   ErrorMessage,
+  NoticeMessage,
   PhraseMessage,
   ServerMessage,
   Snapshot,
   WelcomeMessage,
 } from '../lib/protocol';
 import { ReconnectingWS, defaultWSURL, makeRequestId, type WSStatus } from '../lib/ws';
+import { useGameStore } from './gameStore';
 
 export type ConnectionState = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'closed';
 
@@ -113,7 +115,7 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       connection: 'connecting',
     });
     const ws = new ReconnectingWS(
-      defaultWSURL(),
+      defaultWSURL(code),
       { code, ...(token ? { token } : {}), ...(name ? { name } : {}) },
       {
         onMessage: (raw) => {
@@ -243,6 +245,11 @@ export const useRoomStore = create<RoomStore>((set, get) => ({
       }
       case 'phrase': {
         set({ phraseEvent: msg as PhraseMessage });
+        return;
+      }
+      case 'notice': {
+        const m = msg as NoticeMessage;
+        if (m.text) useGameStore.getState().showToast(`系统通知：${m.text}`, 'info');
         return;
       }
       case 'closed': {

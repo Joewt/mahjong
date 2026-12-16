@@ -1,6 +1,6 @@
-# 河南麻将 Web 游戏（邀请好友 + 机器人）
+# 小艳麻将 Web 游戏（邀请好友 + 机器人）
 
-一个可以直接开黑约局的四人河南麻将 Web 游戏：**Go 后端 + React 前端 + SQLite 战绩 + 单容器部署（Docker Compose: app + Caddy 自动 HTTPS）**。
+一个可以直接开黑约局的四人小艳麻将 Web 游戏：**Go 后端 + React 前端 + SQLite 战绩 + 单容器部署（Docker Compose: app + Caddy 自动 HTTPS）**。
 
 - 6 位房间码 / 邀请链接 `/r/<CODE>`，输入昵称即可入座，无需注册
 - 4 个座位：真人可加入 / 顶替机器人，开局时空位自动补普通档机器人
@@ -63,12 +63,18 @@
 - **加入方式**：6 位房间码（字母表去掉易混淆的 `0/O/1/I`）+ 分享链接 `/r/<CODE>`；输入昵称即可，昵称 1-12 字符，重名自动加数字后缀；`localStorage` 保存玩家身份 token。
 - **机器人**：默认普通档；房主可在大厅逐座调整或增删机器人；真人加入优先空位、其次顶替第一个机器人；4 位真人已满时提示房间已满；开始时空位自动补普通档机器人。
 - **锁房**：开局后新链接直接提示“房间已开局”，只有原座位 token 能重连。
-- **计时**：出牌 / 自摸 / 杠决策 30 秒，碰 / 杠响应 15 秒；超时按普通档策略自动出牌，能自摸则自动自摸；响应超时自动过。
+- **计时**：出牌 / 自摸 / 杠决策 60 秒，碰 / 杠响应 15 秒；超时按普通档策略自动出牌，能自摸则自动自摸；响应超时自动过。
 - **掉线 / 托管**：保留座位与手牌；断线超过 120 秒由机器人托管（快照带剩余托管时间 `takeoverAt`），重连立即收回；房主掉线自动转给下一位在线真人。
 - **结算**：房主点“结束并结算”二次确认；此前各局与当前未完成局已发生的杠分保留；当前未完成局不再结算自摸、不写 `rounds` 记录，其已发生杠分通过 `carryover` 显式保留。
 - **再来一局**：仅房主；回到大厅、积分清零、保留真人与机器人座位及配置；下一次开始牌局时创建新的对局记录。
 - **清理**：房内无真人连接超过 30 分钟销毁房间；SQLite 历史记录长期保留。
 - **快捷短语**：服务端固定 6 个短语（快点啦 / 打得好 / 哈哈哈 / 不好意思 / 让我想想 / 好运来），全桌广播，每个玩家 2 秒冷却，不落库；前端有 1.8 秒客户端冷却提示。
+
+### 管理后台与人机验证开关
+
+- 管理后台位于 `/admin`，可查看房间 / 对局 / 概览 / 审计日志，并在“参数与运维开关”中热更新全站公告、维护模式、计时参数和 **Cloudflare Turnstile 人机验证开关**。
+- 开关项“创建房间时开启 Cloudflare 人机验证（Turnstile）”默认开启。关闭后：`/api/public-config` 返回 `turnstileEnabled: false`（同时隐藏 `turnstileSiteKey`，旧缓存前端也不再显示验证组件），首页创建房间直接提交；服务端（Go 与 Worker 两套实现）同时跳过 `create_room` 的 Turnstile 校验。重新开启后立即恢复校验。设置持久化在 `system_config`；旧版本保存的配置缺少该字段时按“开启”处理。
+- 该开关只影响创建房间的人机验证（以及维护模式）；加入房间、历史查询等仍不需要人机验证。关闭期间任何拿到地址的人都能创建房间，请仅在验证服务异常等情况下临时关闭。
 
 ---
 
@@ -114,7 +120,8 @@ cd /Volumes/dev/work/mahjong/web && pnpm install && pnpm dev  # :5173，代理 /
 | `ADDR` | `:8080` | 监听地址 |
 | `DATA_DIR` | `./data` | SQLite 目录（默认库文件 `$DATA_DIR/mahjong.db`） |
 | `DB_PATH` | `$DATA_DIR/mahjong.db` | 直接指定 SQLite 文件路径 |
-| `TURN_TIMEOUT` | `30s` | 出牌 / 自摸 / 杠决策超时 |
+| `TURN_TIMEOUT` | `60s` | 真人出牌 / 自摸 / 杠决策超时 |
+| `BOT_TURN_TIMEOUT` | `10s` | 机器人（含托管）决策超时上限 |
 | `RESPONSE_TIMEOUT` | `15s` | 碰 / 杠响应超时 |
 | `TAKEOVER_TIMEOUT` | `120s` | 掉线后机器人托管等待 |
 | `CLEANUP_TIMEOUT` | `30m` | 无真人连接销毁房间等待 |
@@ -205,7 +212,53 @@ curl -s http://localhost/healthz
 
 ---
 
-## 5. 部署（Docker Compose + Caddy 自动 HTTPS）
+## 5. 部署
+
+本项目支持两种完整部署方式：
+- **方式 A（推荐，支持 \$0 免费版）：Cloudflare Workers + Durable Objects**（前后端一体化部署在 Cloudflare 边缘，无需自建服务器与 Caddy）
+- **方式 B（自建 VPS）：Docker Compose + Caddy 自动 HTTPS**（保留原有 Go 单二进制 + 本地 SQLite）
+
+### 方式 A：Cloudflare Workers + Durable Objects（全量边缘部署）
+
+```
+Internet ──▶ Cloudflare Workers (Workers Static Assets 托管 React SPA + /api/* & /ws 路由)
+                └──▶ RoomDurableObject (按房间码隔离实例 · WebSocket Hibernation · 内置 SQLite · Alarms)
+```
+
+- **支持 Workers Free 计划**：Static Assets + SQLite 版 Durable Objects + WebSocket Hibernation 均包含在免费额度内，且按房间码自动水平扩展。
+- **持久化与休眠恢复**：每局历史战绩与进行中的房间状态均同步写入对应房间的 Durable Object SQLite；房间 30 分钟无人连接后自动清理活跃状态，历史战绩仍长期保留在 SQLite 中。
+
+#### 本地开发与构建
+
+```bash
+# 1. 安装依赖（根目录与前端）
+pnpm install
+pnpm --dir web install --frozen-lockfile
+
+# 2. 启动本地 Cloudflare 运行时（前端 HMR + 本地 workerd / Durable Object SQLite）
+pnpm dev            # 等价于 npx cf dev，默认 http://localhost:5173
+
+# 3. 测试与构建
+pnpm typecheck      # Worker TypeScript 类型检查
+pnpm test           # Worker 单测 + 前端单测
+pnpm build          # 等价于 npx cf build，产物写入 .cloudflare/output/v1/
+```
+
+#### 一键部署到 Cloudflare
+
+```bash
+# 首次使用登录 Cloudflare 账号（或配置 CLOUDFLARE_API_TOKEN 环境变量）
+npx cf auth login
+
+# 构建并部署前后端与 RoomDurableObject
+pnpm deploy         # 等价于 npx cf build && npx cf deploy
+```
+
+如需绑定自定义域名，在 `cloudflare.config.ts` 的 `worker` 中加入 `domains: ["mahjong.example.com"]` 后重新执行 `pnpm deploy` 即可（HTTPS 与 WebSocket 代理均由 Cloudflare 自动处理）。
+
+---
+
+### 方式 B：Docker Compose + Caddy 自动 HTTPS（自建服务器）
 
 ```
 Internet :80/:443 ──▶ caddy (自动 HTTPS + 反向代理 /ws) ──▶ app:8080 (Go + 内嵌前端 + SQLite /data)

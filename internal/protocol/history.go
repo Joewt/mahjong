@@ -47,8 +47,9 @@ type RoomPreview struct {
 
 // CreateRoomRequest is the body of POST /api/rooms.
 type CreateRoomRequest struct {
-	Name  string `json:"name"`
-	Token string `json:"token,omitempty"`
+	Name           string `json:"name"`
+	Token          string `json:"token,omitempty"`
+	TurnstileToken string `json:"turnstileToken,omitempty"`
 }
 
 // CreateRoomResponse is the body returned by POST /api/rooms.

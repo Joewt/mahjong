@@ -432,18 +432,18 @@ func TestHTTPAPIStaticAndErrors(t *testing.T) {
 
 	// SPA static serving and fallback.
 	resp, raw = httpJSON(t, http.MethodGet, ts.URL+"/", nil)
-	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Type"), "text/html") || !strings.Contains(string(raw), "河南麻将") {
+	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Content-Type"), "text/html") || !strings.Contains(string(raw), "小艳麻将") {
 		t.Errorf("index = %d %q", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 	if resp.Header.Get("X-Content-Type-Options") != "nosniff" {
 		t.Error("missing nosniff header")
 	}
 	resp, raw = httpJSON(t, http.MethodGet, ts.URL+"/r/ABC234", nil)
-	if resp.StatusCode != 200 || !strings.Contains(string(raw), "河南麻将") {
+	if resp.StatusCode != 200 || !strings.Contains(string(raw), "小艳麻将") {
 		t.Errorf("SPA fallback /r/ABC234 = %d", resp.StatusCode)
 	}
 	resp, raw = httpJSON(t, http.MethodGet, ts.URL+"/history?room=ABC234", nil)
-	if resp.StatusCode != 200 || !strings.Contains(string(raw), "河南麻将") {
+	if resp.StatusCode != 200 || !strings.Contains(string(raw), "小艳麻将") {
 		t.Errorf("SPA fallback /history = %d", resp.StatusCode)
 	}
 	resp, _ = httpJSON(t, http.MethodGet, ts.URL+"/assets/missing-file.js", nil)

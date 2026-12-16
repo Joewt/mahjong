@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Brand } from '../components/Brand';
 import { ConnectionBanner, PhraseToast, Toast } from '../components/Overlays';
+import { useTableAudio } from '../hooks/useTableAudio';
 import { getLastName } from '../lib/identity';
 import Lobby from './Lobby';
 import Settlement from './Settlement';
@@ -17,7 +18,7 @@ function Shell({ children }: { children: React.ReactNode }) {
         <Brand />
       </header>
       <main className="gate-screen__main">{children}</main>
-      <footer className="gate-screen__foot">河南麻将 · 邀请好友 + 机器人 · 无需注册</footer>
+      <footer className="gate-screen__foot">小艳麻将 · 邀请好友 + 机器人 · 无需注册</footer>
     </div>
   );
 }
@@ -191,6 +192,8 @@ export default function RoomPage() {
   const clearPhraseEvent = useRoomStore((s) => s.clearPhraseEvent);
 
   const [nameDraft, setNameDraft] = useState(() => locationName || getLastName());
+
+  useTableAudio(snapshot, phraseEvent);
 
   useEffect(() => {
     if (!code) return;

@@ -80,7 +80,7 @@
 
 ## 3. 本地运行
 
-环境要求：Go 1.24+、Node 24+、pnpm 11+。仓库已提交构建后的前端（`internal/server/dist`），因此可以直接编译单二进制。
+环境要求：Go 1.24+（go.mod 含 toolchain go1.27.5，构建时会自动使用带安全补丁的工具链）、Node 24+、pnpm 11+。仓库已提交构建后的前端（`internal/server/dist`），因此可以直接编译单二进制。
 
 ### 单二进制（推荐）
 
@@ -299,6 +299,7 @@ Internet :80/:443 ──▶ caddy (自动 HTTPS + 反向代理 /ws) ──▶ ap
 ### 资源与安全说明
 
 - 单实例部署；不支持多实例横向扩展（房间在内存，SQLite 单写者）。
+- 生产 systemd 部署（非 Docker 方式）应使用非 root 用户运行，并启用 `deploy/systemd/mahjong.service.d/hardening.conf`：`UMask=0077`、`NoNewPrivileges`、只读系统目录、只允许写 SQLite 数据目录。数据库目录应为 `0700`，数据库 / WAL / SHM 文件为 `0600`。仓库构建使用 Go 1.27.5 toolchain，避免旧标准库漏洞；可随时用 `go run golang.org/x/vuln/cmd/govulncheck@latest -mode=binary <服务器二进制>` 复查。
 - 容器以非 root 用户 `mahjong` 运行；`/data` 为唯一持久目录。
 - Caddy 自动 HTTPS 要求域名可被公网 ACME 校验访问；如果必须用 IP 或内网，请改用内网 CA / 自签证书或 `DOMAIN=http://...` 并自行评估。
 - 历史查询按房间码公开只读，token 只用于标记“我”的座位；系统无账号密码体系，请勿把房间码当作机密。

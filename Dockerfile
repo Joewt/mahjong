@@ -12,7 +12,7 @@ COPY web/ ./
 RUN pnpm build
 
 # ---------- Stage 2: compile the Go server with embedded frontend ----------
-FROM golang:1.24-alpine AS build
+FROM golang:1.27-alpine AS build
 RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -28,7 +28,8 @@ RUN apk add --no-cache ca-certificates tzdata wget \
     && addgroup -S mahjong \
     && adduser -S -G mahjong mahjong \
     && mkdir -p /data \
-    && chown mahjong:mahjong /data
+    && chown mahjong:mahjong /data \
+    && chmod 700 /data
 COPY --from=build /out/mahjong /usr/local/bin/mahjong
 USER mahjong
 ENV ADDR=:8080 \

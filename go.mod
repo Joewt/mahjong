@@ -2,6 +2,8 @@ module mahjong
 
 go 1.24.0
 
+toolchain go1.27.5
+
 require (
 	github.com/gorilla/websocket v1.5.3
 	modernc.org/sqlite v1.39.1
